@@ -1,0 +1,29 @@
+
+from fastapi import APIRouter
+
+from app.api.v1.endpoints import owners, vehicles, ownership, vehicle_context
+
+
+api_router = APIRouter()
+
+
+# Owner management endpoints
+api_router.include_router(owners.router)
+
+# Vehicle management endpoints
+api_router.include_router(vehicles.router)
+
+# Vehicle ownership management endpoints
+api_router.include_router(ownership.router)
+
+
+# Vehicle and current owner integration
+api_router.include_router(vehicle_context.router)
+@api_router.get("/status", tags=["System"])
+def api_status():
+    return {
+        "project": "AutoGuard",
+        "api_version": "v1",
+        "status": "online",
+        "message": "AutoGuard API router is working successfully."
+    }
