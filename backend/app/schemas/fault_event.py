@@ -44,11 +44,16 @@ class FaultEventResponse(BaseModel):
     id: int
     vehicle_id: int
     telemetry_record_id: int | None
+
     fault_code: str
     fault_title: str
     description: str
     severity: str
     risk_score: float | None
+
     status: str
+    occurrence_count: int
     detected_at: datetime
+    last_seen_at: datetime | None
     resolved_at: datetime | None
+

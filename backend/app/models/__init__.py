@@ -7,6 +7,7 @@ from app.models.service_centre import ServiceCentre
 from app.models.telemetry_record import TelemetryRecord
 from app.models.fault_event import FaultEvent
 from app.models.diagnostic_report import DiagnosticReport
+from app.models.risk_assessment import RiskAssessment
 
 from app.models.appointment import Appointment
 from app.models.notification import Notification
@@ -31,6 +32,7 @@ __all__ = [
     "TelemetryRecord",
     "FaultEvent",
     "DiagnosticReport",
+    "RiskAssessment",
     "Appointment",
     "Notification",
     "RepairRecord",

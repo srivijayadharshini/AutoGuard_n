@@ -16,6 +16,13 @@ from app.schemas.diagnostic_report import (
     DiagnosticReportCreate,
     DiagnosticReportResponse
 )
+
+from app.schemas.risk_assessment import (
+    RiskAssessmentCreate,
+    RiskAssessmentResponse
+)
+
+
 from app.schemas.appointment import (
     AppointmentCreate,
     AppointmentResponse,
@@ -58,6 +65,7 @@ __all__ = [
     "TelemetryCreate", "TelemetryResponse",
     "FaultEventCreate", "FaultEventResponse",
     "DiagnosticReportCreate", "DiagnosticReportResponse",
+    "RiskAssessmentCreate", "RiskAssessmentResponse",
     "AppointmentCreate", "AppointmentResponse", "AppointmentDecision",
     "NotificationCreate", "NotificationResponse",
     "RepairRecordCreate", "RepairRecordResponse",

@@ -1,7 +1,16 @@
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import owners, vehicles, ownership, vehicle_context
+from app.api.v1.endpoints import (
+    owners,
+    vehicles,
+    ownership,
+    vehicle_context,
+    telemetry,
+    faults,
+    diagnostics,
+    risk_assessments
+)
 
 
 api_router = APIRouter()
@@ -16,9 +25,22 @@ api_router.include_router(vehicles.router)
 # Vehicle ownership management endpoints
 api_router.include_router(ownership.router)
 
-
 # Vehicle and current owner integration
 api_router.include_router(vehicle_context.router)
+
+# Telemetry management endpoints
+api_router.include_router(telemetry.router)
+
+# Fault management endpoints
+api_router.include_router(faults.router)
+
+# Diagnostic management endpoints
+api_router.include_router(diagnostics.router)
+
+# Risk assessment endpoints
+api_router.include_router(risk_assessments.router)
+
+
 @api_router.get("/status", tags=["System"])
 def api_status():
     return {
