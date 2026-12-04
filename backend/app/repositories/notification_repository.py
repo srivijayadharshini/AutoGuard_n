@@ -1,0 +1,273 @@
+
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import or_, select, update
+from sqlalchemy.orm import Session
+
+from app.models.notification import Notification
+
+
+class NotificationRepository:
+
+    @staticmethod
+    def create(
+        db: Session,
+        notification_data: dict
+    ) -> Notification:
+
+        notification = Notification(**notification_data)
+        db.add(notification)
+        db.commit()
+        db.refresh(notification)
+
+        return notification
+
+    @staticmethod
+    def get_by_id(
+        db: Session,
+        notification_id: int
+    ) -> Notification | None:
+
+        statement = select(Notification).where(
+            Notification.id == notification_id
+        )
+
+        return db.scalar(statement)
+
+    @staticmethod
+    def get_by_appointment(
+        db: Session,
+        appointment_id: int
+    ) -> list[Notification]:
+
+        statement = (
+            select(Notification)
+            .where(Notification.appointment_id == appointment_id)
+            .order_by(Notification.created_at.desc())
+        )
+
+        return list(db.scalars(statement).all())
+
+    @staticmethod
+    def get_by_recipient(
+        db: Session,
+        recipient_email: str
+    ) -> list[Notification]:
+
+        statement = (
+            select(Notification)
+            .where(Notification.recipient_email == recipient_email)
+            .order_by(Notification.created_at.desc())
+        )
+
+        return list(db.scalars(statement).all())
+
+    @staticmethod
+    def get_pending(
+        db: Session,
+        limit: int = 50
+    ) -> list[Notification]:
+
+        now = datetime.now(timezone.utc)
+
+        statement = (
+            select(Notification)
+            .where(
+                Notification.status == "pending",
+                Notification.attempt_count < Notification.max_attempts,
+                or_(
+                    Notification.next_retry_at.is_(None),
+                    Notification.next_retry_at <= now
+                )
+            )
+            .order_by(Notification.created_at.asc())
+            .limit(limit)
+        )
+
+        return list(db.scalars(statement).all())
+
+    @staticmethod
+    def claim_next(
+        db: Session
+    ) -> Notification | None:
+        """
+        Atomically claim one eligible notification.
+        The attempt counter increases when a worker claims it.
+        """
+
+        now = datetime.now(timezone.utc)
+
+        eligibility = (
+            Notification.status == "pending",
+            Notification.attempt_count < Notification.max_attempts,
+            or_(
+                Notification.next_retry_at.is_(None),
+                Notification.next_retry_at <= now
+            )
+        )
+
+        try:
+            statement = (
+                select(Notification.id)
+                .where(*eligibility)
+                .order_by(Notification.created_at.asc())
+                .limit(1)
+            )
+
+            notification_id = db.scalar(statement)
+
+            if notification_id is None:
+                return None
+
+            claim_statement = (
+                update(Notification)
+                .where(
+                    Notification.id == notification_id,
+                    *eligibility
+                )
+                .values(
+                    status="sending",
+                    attempt_count=Notification.attempt_count + 1,
+                    last_attempt_at=now,
+                    error_message=None
+                )
+            )
+
+            result = db.execute(claim_statement)
+
+            if result.rowcount != 1:
+                db.rollback()
+                return None
+
+            db.commit()
+
+            return NotificationRepository.get_by_id(
+                db,
+                notification_id
+            )
+
+        except Exception:
+            db.rollback()
+            raise
+
+    @staticmethod
+    def mark_sent(
+        db: Session,
+        notification: Notification
+    ) -> Notification:
+
+        try:
+            notification.status = "sent"
+            notification.sent_at = datetime.now(timezone.utc)
+            notification.error_message = None
+            notification.next_retry_at = None
+
+            db.commit()
+            db.refresh(notification)
+
+            return notification
+
+        except Exception:
+            db.rollback()
+            raise
+
+
+
+    @staticmethod
+    def recover_stale_claims(
+        db: Session,
+        timeout_minutes: int = 10
+    ) -> int:
+        """
+        Recover notifications left in sending state
+        after a worker interruption.
+        """
+
+        if timeout_minutes < 1:
+            raise ValueError("Timeout must be at least 1 minute.")
+
+        now = datetime.now(timezone.utc)
+        cutoff = now - timedelta(minutes=timeout_minutes)
+
+        try:
+            # Notifications that exhausted their attempts
+            failed_statement = (
+                update(Notification)
+                .where(
+                    Notification.status == "sending",
+                    Notification.last_attempt_at <= cutoff,
+                    Notification.attempt_count >= Notification.max_attempts
+                )
+                .values(
+                    status="failed",
+                    next_retry_at=None,
+                    error_message=(
+                        "Delivery abandoned after maximum attempts "
+                        "following a stale worker claim."
+                    )
+                )
+            )
+
+            failed_result = db.execute(failed_statement)
+
+            # Notifications that still have attempts remaining
+            pending_statement = (
+                update(Notification)
+                .where(
+                    Notification.status == "sending",
+                    Notification.last_attempt_at <= cutoff,
+                    Notification.attempt_count < Notification.max_attempts
+                )
+                .values(
+                    status="pending",
+                    next_retry_at=now,
+                    error_message="Recovered after stale delivery claim."
+                )
+            )
+
+            pending_result = db.execute(pending_statement)
+
+            db.commit()
+
+            return failed_result.rowcount + pending_result.rowcount
+
+        except Exception:
+            db.rollback()
+            raise
+
+    @staticmethod
+    def mark_failed(
+        db: Session,
+        notification: Notification,
+        error_message: str
+    ) -> Notification:
+
+        try:
+            if notification.attempt_count >= notification.max_attempts:
+                notification.status = "failed"
+                notification.next_retry_at = None
+
+            else:
+                notification.status = "pending"
+
+                delay_seconds = min(
+                    60 * (2 ** (notification.attempt_count - 1)),
+                    3600
+                )
+
+                notification.next_retry_at = (
+                    datetime.now(timezone.utc)
+                    + timedelta(seconds=delay_seconds)
+                )
+
+            notification.error_message = error_message
+            notification.sent_at = None
+
+            db.commit()
+            db.refresh(notification)
+
+            return notification
+
+        except Exception:
+            db.rollback()
+            raise

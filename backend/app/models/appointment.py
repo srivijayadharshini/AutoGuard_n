@@ -74,6 +74,29 @@ class Appointment(Base):
         nullable=True
     )
 
+
+    service_centre_response: Mapped[str] = mapped_column(
+        String(30),
+        default="pending",
+        nullable=False
+    )
+
+    service_centre_response_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    service_centre_message: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    service_centre_proposed_datetime: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+
     service_notes: Mapped[str | None] = mapped_column(
         Text,
         nullable=True

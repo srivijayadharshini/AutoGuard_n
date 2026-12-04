@@ -12,6 +12,8 @@ from app.api.v1.endpoints import (
     risk_assessments
 )
 
+from app.api.v1.appointments import router as appointments_router
+from app.api.v1.service_centres import router as service_centres_router
 
 api_router = APIRouter()
 
@@ -39,6 +41,10 @@ api_router.include_router(diagnostics.router)
 
 # Risk assessment endpoints
 api_router.include_router(risk_assessments.router)
+
+api_router.include_router(appointments_router)
+
+api_router.include_router(service_centres_router)
 
 
 @api_router.get("/status", tags=["System"])
