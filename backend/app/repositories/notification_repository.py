@@ -9,18 +9,57 @@ from app.models.notification import Notification
 
 class NotificationRepository:
 
+
     @staticmethod
     def create(
         db: Session,
-        notification_data: dict
+        notification_data: dict,
+        commit: bool = True
     ) -> Notification:
 
-        notification = Notification(**notification_data)
-        db.add(notification)
-        db.commit()
-        db.refresh(notification)
+        idempotency_key = notification_data.get(
+            "idempotency_key"
+        )
 
-        return notification
+        if idempotency_key:
+            existing_notification = db.scalar(
+                select(Notification).where(
+                    Notification.idempotency_key
+                    == idempotency_key
+                )
+            )
+
+            if existing_notification is not None:
+                return existing_notification
+
+        notification = Notification(**notification_data)
+
+        try:
+            db.add(notification)
+            db.flush()
+
+            if commit:
+                db.commit()
+                db.refresh(notification)
+
+            return notification
+
+        except Exception:
+            db.rollback()
+
+            if idempotency_key:
+                existing_notification = db.scalar(
+                    select(Notification).where(
+                        Notification.idempotency_key
+                        == idempotency_key
+                    )
+                )
+
+                if existing_notification is not None:
+                    return existing_notification
+
+            raise
+
 
     @staticmethod
     def get_by_id(

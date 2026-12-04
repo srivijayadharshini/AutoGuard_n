@@ -17,7 +17,8 @@ class NotificationService:
     @staticmethod
     def create_owner_notification(
         db: Session,
-        appointment: Appointment
+        appointment: Appointment,
+        commit: bool = True
     ):
 
         owner = db.get(Owner, appointment.owner_id)
@@ -74,18 +75,23 @@ AutoGuard Autonomous Maintenance System
             "notification_type": "service_alert",
             "subject": subject,
             "message": message.strip(),
-            "status": "pending"
+            "status": "pending",
+            "idempotency_key": (
+                f"appointment:{appointment.id}:owner:service_proposal:v1"
+            )
         }
 
         return NotificationRepository.create(
             db,
-            notification_data
+            notification_data,
+            commit=commit
         )
 
     @staticmethod
     def create_service_centre_notification(
         db: Session,
-        appointment: Appointment
+        appointment: Appointment,
+        commit: bool = True
     ):
 
         vehicle = db.get(Vehicle, appointment.vehicle_id)
@@ -166,19 +172,23 @@ AutoGuard Service Coordination Agent
 """
 
         notification_data = {
-            "vehicle_id": vehicle.id,
-            "owner_id": appointment.owner_id,
-            "appointment_id": appointment.id,
-            "fault_event_id": fault.id,
-            "recipient_type": "service_centre",
-            "recipient_email": service_centre.email,
-            "notification_type": "service_preparation",
-            "subject": subject,
-            "message": message.strip(),
-            "status": "pending"
-        }
+    "vehicle_id": vehicle.id,
+    "owner_id": appointment.owner_id,
+    "appointment_id": appointment.id,
+    "fault_event_id": fault.id,
+    "recipient_type": "service_centre",
+    "recipient_email": service_centre.email,
+    "notification_type": "service_preparation",
+    "subject": subject,
+    "message": message.strip(),
+    "status": "pending",
+    "idempotency_key": (
+        f"appointment:{appointment.id}:service_centre:service_preparation:v1"
+    )
+}
 
         return NotificationRepository.create(
             db,
-            notification_data
+            notification_data,
+            commit=commit
         )

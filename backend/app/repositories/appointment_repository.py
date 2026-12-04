@@ -7,19 +7,29 @@ from app.models.appointment import Appointment
 
 class AppointmentRepository:
 
+
     @staticmethod
     def create(
         db: Session,
-        appointment_data: dict
+        appointment_data: dict,
+        commit: bool = True
     ) -> Appointment:
 
         appointment = Appointment(**appointment_data)
 
-        db.add(appointment)
-        db.commit()
-        db.refresh(appointment)
+        try:
+            db.add(appointment)
+            db.flush()
 
-        return appointment
+            if commit:
+                db.commit()
+                db.refresh(appointment)
+
+            return appointment
+
+        except Exception:
+            db.rollback()
+            raise
 
     @staticmethod
     def get_by_id(
@@ -75,19 +85,24 @@ class AppointmentRepository:
 
         return list(db.scalars(statement).all())
 
+
     @staticmethod
     def update(
         db: Session,
         appointment: Appointment,
-        update_data: dict
+        update_data: dict,
+        commit: bool = True
     ) -> Appointment:
 
         try:
             for field, value in update_data.items():
                 setattr(appointment, field, value)
 
-            db.commit()
-            db.refresh(appointment)
+            db.flush()
+
+            if commit:
+                db.commit()
+                db.refresh(appointment)
 
             return appointment
 

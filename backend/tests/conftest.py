@@ -16,8 +16,9 @@ import app.models
 from app.models.owner import Owner
 from app.models.vehicle import Vehicle
 from app.models.fault_event import FaultEvent
-
-
+from app.models.service_centre import ServiceCentre
+from datetime import date
+from app.models.vehicle_ownership import VehicleOwnership
 @pytest.fixture
 def db_session(tmp_path):
     database_path = tmp_path / "test_autoguard.db"
@@ -85,3 +86,58 @@ def db_session(tmp_path):
         db.close()
         Base.metadata.drop_all(bind=test_engine)
         test_engine.dispose()
+
+
+
+@pytest.fixture
+def owner(db_session):
+    return db_session.query(Owner).first()
+
+
+@pytest.fixture
+def vehicle(db_session):
+    return db_session.query(Vehicle).first()
+
+
+@pytest.fixture
+def fault(db_session):
+    return db_session.query(FaultEvent).first()
+
+
+@pytest.fixture
+def vehicle_ownership(db_session, owner, vehicle):
+    ownership = VehicleOwnership(
+        vehicle_id=vehicle.id,
+        owner_id=owner.id,
+        start_date=date.today(),
+        end_date=None,
+    )
+
+    db_session.add(ownership)
+    db_session.commit()
+    db_session.refresh(ownership)
+
+    return ownership
+
+
+@pytest.fixture
+def service_centre(db_session):
+    centre = ServiceCentre(
+        centre_name="Pytest Service Centre",
+        email="pytest.service@example.com",
+        phone="+919000000002",
+        address="Test Road",
+        city="Pollachi",
+        state="Tamil Nadu",
+        is_active=True,
+    )
+
+    db_session.add(centre)
+    db_session.commit()
+    db_session.refresh(centre)
+
+    return centre
+
+
+
+from app.models.vehicle_ownership import VehicleOwnership

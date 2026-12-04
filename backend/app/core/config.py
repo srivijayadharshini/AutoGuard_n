@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     SMTP_USE_SSL: bool = False
     SMTP_TIMEOUT: int = 20
 
+    # Background notification worker
+    NOTIFICATION_WORKER_ENABLED: bool = False
+    NOTIFICATION_WORKER_POLL_INTERVAL_SECONDS: int = 5
+    NOTIFICATION_WORKER_BATCH_SIZE: int = 10
+    NOTIFICATION_STALE_CLAIM_TIMEOUT_MINUTES: int = 10
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

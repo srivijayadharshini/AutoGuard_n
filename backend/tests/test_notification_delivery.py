@@ -542,3 +542,105 @@ def test_mark_failed_rolls_back_on_database_error(
         )
 
     assert len(rollback_calls) == 1
+
+
+
+
+def test_notification_idempotency_returns_existing_record(db_session):
+    notification_data = {
+        "vehicle_id": 1,
+        "owner_id": 1,
+        "fault_event_id": 1,
+        "recipient_type": "owner",
+        "recipient_email": "pytest.owner@example.com",
+        "notification_type": "service_alert",
+        "subject": "AutoGuard service alert",
+        "message": "Please review your vehicle service proposal.",
+        "status": "pending",
+        "idempotency_key": "appointment:100:owner:proposal:v1",
+    }
+
+    first = NotificationRepository.create(
+        db_session,
+        notification_data,
+    )
+
+    second = NotificationRepository.create(
+        db_session,
+        notification_data,
+    )
+
+    assert first.id == second.id
+    assert (
+        db_session.query(Notification)
+        .filter_by(
+            idempotency_key="appointment:100:owner:proposal:v1"
+        )
+        .count()
+        == 1
+    )
+
+
+def test_notification_create_without_commit(db_session):
+    notification_data = {
+        "vehicle_id": 1,
+        "owner_id": 1,
+        "fault_event_id": 1,
+        "recipient_type": "owner",
+        "recipient_email": "pytest.owner@example.com",
+        "notification_type": "service_alert",
+        "subject": "AutoGuard service alert",
+        "message": "Please review your vehicle service proposal.",
+        "status": "pending",
+        "idempotency_key": "appointment:101:owner:proposal:v1",
+    }
+
+    notification = NotificationRepository.create(
+        db_session,
+        notification_data,
+        commit=False,
+    )
+
+    assert notification.id is not None
+    assert db_session.in_transaction()
+
+    db_session.rollback()
+
+    assert NotificationRepository.get_by_id(
+        db_session,
+        notification.id,
+    ) is None
+
+
+def test_different_idempotency_keys_create_separate_notifications(
+    db_session,
+):
+    base_data = {
+        "vehicle_id": 1,
+        "owner_id": 1,
+        "fault_event_id": 1,
+        "recipient_type": "owner",
+        "recipient_email": "pytest.owner@example.com",
+        "notification_type": "service_alert",
+        "subject": "AutoGuard service alert",
+        "message": "Please review your vehicle service proposal.",
+        "status": "pending",
+    }
+
+    first = NotificationRepository.create(
+        db_session,
+        {
+            **base_data,
+            "idempotency_key": "appointment:102:owner:proposal:v1",
+        },
+    )
+
+    second = NotificationRepository.create(
+        db_session,
+        {
+            **base_data,
+            "idempotency_key": "appointment:103:owner:proposal:v1",
+        },
+    )
+
+    assert first.id != second.id

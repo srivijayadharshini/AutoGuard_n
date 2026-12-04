@@ -4,12 +4,21 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from app.models.service_centre import ServiceCentre
-from app.repositories.appointment_repository import AppointmentRepository
-from app.repositories.vehicle_repository import VehicleRepository
-from app.repositories.fault_event_repository import FaultEventRepository
+
+from app.repositories.appointment_repository import (
+    AppointmentRepository
+)
+from app.repositories.vehicle_repository import (
+    VehicleRepository
+)
+from app.repositories.fault_event_repository import (
+    FaultEventRepository
+)
 from app.repositories.vehicle_ownership_repository import (
     VehicleOwnershipRepository
 )
+
+from app.services.notification_service import NotificationService
 
 from app.schemas.appointment import ServiceCentreDecision
 
@@ -67,7 +76,9 @@ class AppointmentService:
             raise LookupError("Service centre not found.")
 
         if not service_centre.is_active:
-            raise ValueError("The selected service centre is inactive.")
+            raise ValueError(
+                "The selected service centre is inactive."
+            )
 
         proposed_datetime = appointment_data.proposed_datetime
 
@@ -97,11 +108,27 @@ class AppointmentService:
             "service_notes": appointment_data.service_notes
         }
 
-        return AppointmentRepository.create(
-            db,
-            appointment_data_dict
-        )
+        try:
+            appointment = AppointmentRepository.create(
+                db,
+                appointment_data_dict,
+                commit=False
+            )
 
+            NotificationService.create_owner_notification(
+                db,
+                appointment,
+                commit=False
+            )
+
+            db.commit()
+            db.refresh(appointment)
+
+            return appointment
+
+        except Exception:
+            db.rollback()
+            raise
 
     @staticmethod
     def decide_appointment(
@@ -118,8 +145,12 @@ class AppointmentService:
         if appointment is None:
             raise LookupError("Appointment not found.")
 
-        # Special case: owner is responding to a service-centre
-        # rescheduling request.
+        response = str(
+            decision.owner_response
+        ).strip().lower()
+
+        # Special case: owner responds to a service-centre
+        # alternative appointment proposal.
         if appointment.status == "awaiting_owner_reconfirmation":
 
             if appointment.service_centre_response != "reschedule_requested":
@@ -127,7 +158,7 @@ class AppointmentService:
                     "No pending service-centre rescheduling request exists."
                 )
 
-            if decision.owner_response == "accepted":
+            if response == "accepted":
 
                 alternative_datetime = (
                     appointment.service_centre_proposed_datetime
@@ -146,7 +177,7 @@ class AppointmentService:
                     "status": "owner_accepted_rescheduled"
                 }
 
-            elif decision.owner_response == "rejected":
+            elif response == "rejected":
 
                 update_data = {
                     "owner_response": "rejected",
@@ -159,23 +190,35 @@ class AppointmentService:
                     "Please accept or reject the service-centre alternative."
                 )
 
-            return AppointmentRepository.update(
-                db,
-                appointment,
-                update_data
-            )
+            try:
+                updated_appointment = AppointmentRepository.update(
+                    db,
+                    appointment,
+                    update_data,
+                    commit=False
+                )
+
+                db.commit()
+                db.refresh(updated_appointment)
+
+                return updated_appointment
+
+            except Exception:
+                db.rollback()
+                raise
 
         # Normal owner decision workflow.
         current_response = str(
             appointment.owner_response
         ).strip().lower()
 
-        if current_response not in ("pending", "reschedule_requested"):
+        if current_response not in (
+            "pending",
+            "reschedule_requested"
+        ):
             raise ValueError(
                 "This appointment has already received a final owner decision."
             )
-
-        response = decision.owner_response
 
         update_data = {
             "owner_response": response,
@@ -215,12 +258,34 @@ class AppointmentService:
             update_data["proposed_datetime"] = selected_datetime
             update_data["status"] = "reschedule_requested"
 
-        return AppointmentRepository.update(
-            db,
-            appointment,
-            update_data
-        )
+        else:
+            raise ValueError("Invalid owner response.")
 
+        try:
+            updated_appointment = AppointmentRepository.update(
+                db,
+                appointment,
+                update_data,
+                commit=False
+            )
+
+            # Notify the service centre only after owner acceptance.
+            if response == "accepted":
+
+                NotificationService.create_service_centre_notification(
+                    db,
+                    updated_appointment,
+                    commit=False
+                )
+
+            db.commit()
+            db.refresh(updated_appointment)
+
+            return updated_appointment
+
+        except Exception:
+            db.rollback()
+            raise
 
     @staticmethod
     def decide_by_service_centre(
@@ -237,7 +302,6 @@ class AppointmentService:
         if appointment is None:
             raise LookupError("Appointment not found.")
 
-        # Only owner-accepted appointments can be reviewed.
         is_initial_acceptance = (
             appointment.status == "owner_accepted"
             and appointment.owner_response == "accepted"
@@ -250,12 +314,14 @@ class AppointmentService:
             and appointment.service_centre_response == "reschedule_requested"
         )
 
-        if not (is_initial_acceptance or is_rescheduled_acceptance):
+        if not (
+            is_initial_acceptance
+            or is_rescheduled_acceptance
+        ):
             raise ValueError(
-            "The owner must accept the appointment or the "
-            "alternative date before the service centre can respond."
-
-        )
+                "The owner must accept the appointment or the "
+                "alternative date before the service centre can respond."
+            )
 
         if (
             appointment.service_centre_response != "pending"
@@ -263,7 +329,7 @@ class AppointmentService:
         ):
             raise ValueError(
                 "The service centre has already responded."
-        )
+            )
 
         service_centre = db.get(
             ServiceCentre,
@@ -275,7 +341,9 @@ class AppointmentService:
                 "The assigned service centre is unavailable."
             )
 
-        response = decision.service_centre_response
+        response = str(
+            decision.service_centre_response
+        ).strip().lower()
 
         update_data = {
             "service_centre_response": response,
@@ -308,14 +376,41 @@ class AppointmentService:
                     "An alternative appointment datetime is required."
                 )
 
+            if (
+                selected_datetime.tzinfo is None
+                or selected_datetime.utcoffset() is None
+            ):
+                raise ValueError(
+                    "Alternative appointment datetime must include a timezone."
+                )
+
+            if selected_datetime <= datetime.now(timezone.utc):
+                raise ValueError(
+                    "Alternative appointment datetime must be in the future."
+                )
+
             update_data[
                 "service_centre_proposed_datetime"
             ] = selected_datetime
 
             update_data["status"] = "awaiting_owner_reconfirmation"
 
-        return AppointmentRepository.update(
-            db,
-            appointment,
-            update_data
-        )
+        else:
+            raise ValueError("Invalid service-centre response.")
+
+        try:
+            updated_appointment = AppointmentRepository.update(
+                db,
+                appointment,
+                update_data,
+                commit=False
+            )
+
+            db.commit()
+            db.refresh(updated_appointment)
+
+            return updated_appointment
+
+        except Exception:
+            db.rollback()
+            raise
