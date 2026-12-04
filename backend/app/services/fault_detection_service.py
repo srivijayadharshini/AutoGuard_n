@@ -181,3 +181,85 @@ class FaultDetectionService:
                     affected_faults.append(fault)
 
         return affected_faults
+
+
+    @classmethod
+    def analyze_telemetry_with_new_faults(
+        cls,
+        db: Session,
+        telemetry: TelemetryRecord
+    ) -> tuple[list[FaultEvent], list[FaultEvent]]:
+
+        vehicle = VehicleRepository.get_by_id(
+            db,
+            telemetry.vehicle_id
+        )
+
+        if vehicle is None:
+            raise LookupError("Vehicle not found.")
+
+        monitored_fields = list(cls.THRESHOLDS.keys())
+
+        affected_faults = []
+        newly_detected_faults = []
+
+        observed_at = telemetry.recorded_at
+
+        for field in monitored_fields:
+
+            value = getattr(telemetry, field)
+
+            if value is None:
+                continue
+
+            fault_data = cls._evaluate_reading(field, value)
+
+            details = cls.FAULT_DETAILS[field]
+
+            active_fault = FaultEventRepository.get_active_by_code(
+                db,
+                telemetry.vehicle_id,
+                details["fault_code"]
+            )
+
+            if fault_data is not None:
+
+                if active_fault is not None:
+
+                    fault = FaultEventRepository.update_observation(
+                        db,
+                        active_fault,
+                        telemetry.id,
+                        observed_at
+                    )
+
+                else:
+
+                    fault_data["vehicle_id"] = telemetry.vehicle_id
+                    fault_data["telemetry_record_id"] = telemetry.id
+                    fault_data["status"] = "detected"
+                    fault_data["occurrence_count"] = 1
+                    fault_data["last_seen_at"] = observed_at
+
+                    fault = FaultEventRepository.create(
+                        db,
+                        fault_data
+                    )
+
+                    newly_detected_faults.append(fault)
+
+                affected_faults.append(fault)
+
+            elif active_fault is not None:
+
+                if cls._is_recovered(field, value):
+
+                    fault = FaultEventRepository.resolve(
+                        db,
+                        active_fault,
+                        observed_at
+                    )
+
+                    affected_faults.append(fault)
+
+        return affected_faults, newly_detected_faults

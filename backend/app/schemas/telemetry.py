@@ -44,3 +44,19 @@ class TelemetryResponse(BaseModel):
     odometer_reading: float | None
     recorded_at: datetime
     received_at: datetime
+
+
+
+
+class TelemetryWorkflowResult(BaseModel):
+    workflow_execution_id: int
+    workflow_id: str
+    status: str
+    current_step: str
+    fault_event_id: int | None = None
+
+
+class TelemetryIngestionResponse(TelemetryResponse):
+    orchestration_results: list[TelemetryWorkflowResult] = Field(
+        default_factory=list
+    )

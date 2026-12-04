@@ -3,7 +3,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_database
-from app.schemas.telemetry import TelemetryCreate, TelemetryResponse
+from app.schemas.telemetry import (
+    TelemetryCreate,
+    TelemetryResponse,
+    TelemetryIngestionResponse
+)
 from app.services.telemetry_service import TelemetryService
 
 
@@ -15,7 +19,7 @@ router = APIRouter(
 
 @router.post(
     "/",
-    response_model=TelemetryResponse,
+    response_model=TelemetryIngestionResponse,
     status_code=status.HTTP_201_CREATED
 )
 def record_telemetry(
