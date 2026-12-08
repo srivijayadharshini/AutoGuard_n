@@ -644,3 +644,76 @@ def test_different_idempotency_keys_create_separate_notifications(
     )
 
     assert first.id != second.id
+
+
+def test_database_failure_after_email_delivery_does_not_retry_as_email_error(
+    db_session,
+    monkeypatch,
+):
+    notification = create_notification(db_session)
+    email_calls = []
+
+    def mock_send_email(**kwargs):
+        email_calls.append(kwargs)
+
+    def failing_mark_sent(db, notification):
+        raise RuntimeError("Simulated database persistence failure")
+
+    monkeypatch.setattr(
+        "app.services.notification_delivery_service.EmailService.send_email",
+        mock_send_email,
+    )
+    monkeypatch.setattr(
+        "app.services.notification_delivery_service.NotificationRepository.mark_sent",
+        failing_mark_sent,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Simulated database persistence failure",
+    ):
+        NotificationDeliveryService.process_next(db_session)
+
+    updated = NotificationRepository.get_by_id(
+        db_session,
+        notification.id,
+    )
+
+    # Email was transmitted exactly once.
+    assert len(email_calls) == 1
+
+    # The database error was propagated, not treated as an email failure.
+    assert updated.status == "sending"
+    assert updated.attempt_count == 1
+    assert updated.error_message is None
+
+
+def test_unexpected_email_exception_does_not_mark_notification_sent(
+    db_session,
+    monkeypatch,
+):
+    notification = create_notification(db_session)
+
+    def mock_send_email(**kwargs):
+        raise RuntimeError("Unexpected email transport error")
+
+    monkeypatch.setattr(
+        "app.services.notification_delivery_service.EmailService.send_email",
+        mock_send_email,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Unexpected email transport error",
+    ):
+        NotificationDeliveryService.process_next(db_session)
+
+    updated = NotificationRepository.get_by_id(
+        db_session,
+        notification.id,
+    )
+
+    # Unexpected transport errors must never produce a false success.
+    assert updated.status == "sending"
+    assert updated.attempt_count == 1
+    assert updated.sent_at is None

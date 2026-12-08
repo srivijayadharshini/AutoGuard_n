@@ -9,7 +9,6 @@ from app.models.notification import Notification
 
 class NotificationRepository:
 
-
     @staticmethod
     def create(
         db: Session,
@@ -17,15 +16,12 @@ class NotificationRepository:
         commit: bool = True
     ) -> Notification:
 
-        idempotency_key = notification_data.get(
-            "idempotency_key"
-        )
+        idempotency_key = notification_data.get("idempotency_key")
 
         if idempotency_key:
             existing_notification = db.scalar(
                 select(Notification).where(
-                    Notification.idempotency_key
-                    == idempotency_key
+                    Notification.idempotency_key == idempotency_key
                 )
             )
 
@@ -50,8 +46,7 @@ class NotificationRepository:
             if idempotency_key:
                 existing_notification = db.scalar(
                     select(Notification).where(
-                        Notification.idempotency_key
-                        == idempotency_key
+                        Notification.idempotency_key == idempotency_key
                     )
                 )
 
@@ -59,7 +54,6 @@ class NotificationRepository:
                     return existing_notification
 
             raise
-
 
     @staticmethod
     def get_by_id(
@@ -131,7 +125,9 @@ class NotificationRepository:
     ) -> Notification | None:
         """
         Atomically claim one eligible notification.
-        The attempt counter increases when a worker claims it.
+
+        The attempt counter increases only when the conditional
+        claim succeeds.
         """
 
         now = datetime.now(timezone.utc)
@@ -170,6 +166,7 @@ class NotificationRepository:
                     last_attempt_at=now,
                     error_message=None
                 )
+                .execution_options(synchronize_session=False)
             )
 
             result = db.execute(claim_statement)
@@ -180,9 +177,12 @@ class NotificationRepository:
 
             db.commit()
 
-            return NotificationRepository.get_by_id(
-                db,
-                notification_id
+            # Reload the committed row rather than relying on
+            # stale objects in the SQLAlchemy identity map.
+            return db.scalar(
+                select(Notification)
+                .where(Notification.id == notification_id)
+                .execution_options(populate_existing=True)
             )
 
         except Exception:
@@ -210,8 +210,6 @@ class NotificationRepository:
             db.rollback()
             raise
 
-
-
     @staticmethod
     def recover_stale_claims(
         db: Session,
@@ -229,7 +227,6 @@ class NotificationRepository:
         cutoff = now - timedelta(minutes=timeout_minutes)
 
         try:
-            # Notifications that exhausted their attempts
             failed_statement = (
                 update(Notification)
                 .where(
@@ -245,11 +242,11 @@ class NotificationRepository:
                         "following a stale worker claim."
                     )
                 )
+                .execution_options(synchronize_session=False)
             )
 
             failed_result = db.execute(failed_statement)
 
-            # Notifications that still have attempts remaining
             pending_statement = (
                 update(Notification)
                 .where(
@@ -262,6 +259,7 @@ class NotificationRepository:
                     next_retry_at=now,
                     error_message="Recovered after stale delivery claim."
                 )
+                .execution_options(synchronize_session=False)
             )
 
             pending_result = db.execute(pending_statement)

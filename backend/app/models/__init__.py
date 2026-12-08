@@ -22,7 +22,7 @@ from app.models.manufacturing_insight import ManufacturingInsight
 from app.models.workflow_execution import WorkflowExecution
 from app.models.agent_execution_log import AgentExecutionLog
 from app.models.audit_log import AuditLog
-
+from app.models.appointment_action_token import AppointmentActionToken
 
 __all__ = [
     "Owner",

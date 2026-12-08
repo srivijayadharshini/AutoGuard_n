@@ -120,3 +120,41 @@ def test_worker_stops_when_stop_event_is_set(monkeypatch):
 def test_worker_rejects_invalid_configuration(kwargs):
     with pytest.raises(ValueError):
         NotificationWorker(**kwargs)
+
+
+
+
+def test_worker_continues_after_processing_cycle_failure(monkeypatch):
+    worker = NotificationWorker(poll_interval_seconds=1)
+
+    async def run_test():
+        stop_event = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        calls = []
+
+        def fake_process_cycle():
+            calls.append(True)
+
+            if len(calls) == 1:
+                raise RuntimeError("Temporary database failure")
+
+            loop.call_soon_threadsafe(stop_event.set)
+
+            return {
+                "recovered_count": 0,
+                "processed_count": 0,
+                "results": [],
+            }
+
+        monkeypatch.setattr(
+            worker,
+            "process_cycle",
+            fake_process_cycle,
+        )
+
+        await worker.run(stop_event)
+
+        assert stop_event.is_set()
+        assert len(calls) == 2
+
+    asyncio.run(run_test())

@@ -1,4 +1,3 @@
-
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -7,7 +6,15 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     APP_NAME: str = "AutoGuard"
 
+    # Email provider: smtp or brevo
     EMAIL_PROVIDER: str = "smtp"
+
+    # Brevo HTTPS API
+    BREVO_API_KEY: str = ""
+    BREVO_API_URL: str = "https://api.brevo.com/v3/smtp/email"
+    BREVO_TIMEOUT: int = 20
+
+    # Existing SMTP configuration (retained as fallback)
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USERNAME: str = ""
@@ -17,6 +24,13 @@ class Settings(BaseSettings):
     SMTP_USE_TLS: bool = True
     SMTP_USE_SSL: bool = False
     SMTP_TIMEOUT: int = 20
+
+    # Appointment email action links
+    APP_BASE_URL: str = "http://127.0.0.1:8000"
+    APPOINTMENT_ACTION_TOKEN_EXPIRY_MINUTES: int = 30
+
+    # Temporary public access restriction
+    PUBLIC_ACTION_ONLY_MODE: bool = False
 
     # Background notification worker
     NOTIFICATION_WORKER_ENABLED: bool = False

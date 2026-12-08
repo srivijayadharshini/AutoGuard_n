@@ -287,13 +287,14 @@ class AppointmentService:
             db.rollback()
             raise
 
+
     @staticmethod
     def decide_by_service_centre(
         db: Session,
         appointment_id: int,
-        decision: ServiceCentreDecision
+        decision: ServiceCentreDecision,
+        commit: bool = True,
     ):
-
         appointment = AppointmentRepository.get_by_id(
             db,
             appointment_id
@@ -356,19 +357,15 @@ class AppointmentService:
         }
 
         if response == "accepted":
-
             update_data["confirmed_datetime"] = (
                 appointment.proposed_datetime
             )
-
             update_data["status"] = "confirmed"
 
         elif response == "rejected":
-
             update_data["status"] = "service_centre_rejected"
 
         elif response == "reschedule_requested":
-
             selected_datetime = decision.selected_datetime
 
             if selected_datetime is None:
@@ -406,11 +403,13 @@ class AppointmentService:
                 commit=False
             )
 
-            db.commit()
-            db.refresh(updated_appointment)
+            if commit:
+                db.commit()
+                db.refresh(updated_appointment)
 
             return updated_appointment
 
         except Exception:
-            db.rollback()
+            if commit:
+                db.rollback()
             raise

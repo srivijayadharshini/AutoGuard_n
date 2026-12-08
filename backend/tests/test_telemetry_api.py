@@ -32,7 +32,7 @@ def test_telemetry_post_returns_autonomous_workflow_results(
             }
         )
 
-    assert response.status_code == 201
+    assert response.status_code == 201, response.text
 
     data = response.json()
 
