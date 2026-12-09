@@ -186,6 +186,7 @@ class EmailService:
 
         email["To"] = recipient_email
         email["Subject"] = subject
+        email["Reply-To"] = settings.SMTP_SENDER_EMAIL
 
         email.set_content(message)
 

@@ -10,6 +10,8 @@ from app.models.appointment_action_token import AppointmentActionToken
 
 class AppointmentActionTokenService:
     ACTION_SERVICE_CENTRE_ACCEPT = "service_centre_accept"
+    ACTION_OWNER_EMAIL_REPLY = "owner_email_reply"
+    ACTION_SERVICE_CENTRE_EMAIL_REPLY = "service_centre_email_reply"
 
     @staticmethod
     def _hash_token(raw_token: str) -> str:

@@ -134,7 +134,8 @@ class AppointmentService:
     def decide_appointment(
         db: Session,
         appointment_id: int,
-        decision
+        decision,
+        commit: bool = True,
     ):
 
         appointment = AppointmentRepository.get_by_id(
@@ -198,13 +199,17 @@ class AppointmentService:
                     commit=False
                 )
 
-                db.commit()
-                db.refresh(updated_appointment)
+                if commit:
+                    db.commit()
+                    db.refresh(updated_appointment)
+                else:
+                    db.flush()
 
                 return updated_appointment
 
             except Exception:
-                db.rollback()
+                if commit:
+                    db.rollback()
                 raise
 
         # Normal owner decision workflow.
@@ -278,13 +283,17 @@ class AppointmentService:
                     commit=False
                 )
 
-            db.commit()
-            db.refresh(updated_appointment)
+            if commit:
+                db.commit()
+                db.refresh(updated_appointment)
+            else:
+                db.flush()
 
             return updated_appointment
 
         except Exception:
-            db.rollback()
+            if commit:
+                db.rollback()
             raise
 
 

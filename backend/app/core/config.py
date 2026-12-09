@@ -25,6 +25,15 @@ class Settings(BaseSettings):
     SMTP_USE_SSL: bool = False
     SMTP_TIMEOUT: int = 20
 
+    # Inbound email (IMAP)
+    IMAP_HOST: str = "imap.gmail.com"
+    IMAP_PORT: int = 993
+    IMAP_USERNAME: str = ""
+    IMAP_PASSWORD: str = ""
+    IMAP_USE_SSL: bool = True
+    INBOUND_EMAIL_ENABLED: bool = False
+    INBOUND_EMAIL_POLL_INTERVAL_SECONDS: int = 30
+
     # Appointment email action links
     APP_BASE_URL: str = "http://127.0.0.1:8000"
     APPOINTMENT_ACTION_TOKEN_EXPIRY_MINUTES: int = 30

@@ -1,13 +1,18 @@
 
 import asyncio
 import logging
+import time
 
 from app.core.database import SessionLocal
+from app.core.config import get_settings
 from app.repositories.notification_repository import (
     NotificationRepository
 )
 from app.services.notification_delivery_service import (
     NotificationDeliveryService
+)
+from app.services.inbound_email_service import (
+    InboundEmailService,
 )
 
 
@@ -47,6 +52,7 @@ class NotificationWorker:
         self.poll_interval_seconds = poll_interval_seconds
         self.batch_size = batch_size
         self.stale_timeout_minutes = stale_timeout_minutes
+        self._last_inbound_poll = 0.0
 
     def process_cycle(self) -> dict:
         """
@@ -68,10 +74,23 @@ class NotificationWorker:
                 limit=self.batch_size
             )
 
+            settings = get_settings()
+            inbound_result = None
+            now = time.monotonic()
+
+            if (
+                settings.INBOUND_EMAIL_ENABLED
+                and now - self._last_inbound_poll
+                >= settings.INBOUND_EMAIL_POLL_INTERVAL_SECONDS
+            ):
+                self._last_inbound_poll = now
+                inbound_result = InboundEmailService.process_inbox(db)
+
             return {
                 "recovered_count": recovered_count,
                 "processed_count": len(results),
-                "results": results
+                "results": results,
+                "inbound_email": inbound_result,
             }
 
         finally:

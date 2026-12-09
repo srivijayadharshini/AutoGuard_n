@@ -19,7 +19,7 @@ from app.services.email_service import (
 class NotificationDeliveryService:
 
     @staticmethod
-    def _build_service_centre_email(notification, token: str):
+    def _build_service_centre_email(notification, token: str, reply_token: str):
         settings = get_settings()
 
         base_url = settings.APP_BASE_URL.rstrip("/")
@@ -99,6 +99,16 @@ class NotificationDeliveryService:
                     and can only be used once.
                 </p>
 
+                <div style="margin-top: 20px; padding: 14px; background: #f4f6f8;">
+                    <strong>Reply directly to this email:</strong>
+                    <p>To accept, reply with: ACCEPT {escape(reply_token)}</p>
+                    <p>To reject, reply with: REJECT {escape(reply_token)}</p>
+                    <p style="font-size: 12px; color: #777777;">
+                        Email replies are verified against the registered
+                        service-centre email and are single-use.
+                    </p>
+                </div>
+
                 <hr style="border: 0; border-top: 1px solid #eeeeee;">
 
                 <p style="font-size: 12px; color: #777777;">
@@ -115,7 +125,11 @@ class NotificationDeliveryService:
             + action_url
             + "\n\nThis link is single-use and expires after "
             + str(settings.APPOINTMENT_ACTION_TOKEN_EXPIRY_MINUTES)
-            + " minutes."
+            + " minutes.\n\n"
+            + "To respond by email, reply with exactly one of these commands:\n"
+            + "ACCEPT " + reply_token + "\n"
+            + "REJECT " + reply_token + "\n"
+            + "Replies are accepted only from the registered service-centre email."
         )
 
         return plain_text, html_message
@@ -149,11 +163,20 @@ class NotificationDeliveryService:
                     db,
                     notification.appointment_id,
                 )
+                reply_token = AppointmentActionTokenService.issue_token(
+                    db,
+                    notification.appointment_id,
+                    action_type=(
+                        AppointmentActionTokenService
+                        .ACTION_SERVICE_CENTRE_EMAIL_REPLY
+                    ),
+                )
 
                 plain_text, html_message = (
                     NotificationDeliveryService._build_service_centre_email(
                         notification,
                         raw_token,
+                        reply_token,
                     )
                 )
 
@@ -162,6 +185,32 @@ class NotificationDeliveryService:
                     subject=notification.subject,
                     message=plain_text,
                     html_message=html_message,
+                )
+
+            elif (
+                notification.notification_type == "service_alert"
+                and notification.appointment_id is not None
+            ):
+                reply_token = AppointmentActionTokenService.issue_token(
+                    db,
+                    notification.appointment_id,
+                    action_type=(
+                        AppointmentActionTokenService
+                        .ACTION_OWNER_EMAIL_REPLY
+                    ),
+                )
+                reply_message = (
+                    notification.message
+                    + "\n\nReply directly to this email with exactly one command:"
+                    + "\nACCEPT " + reply_token
+                    + "\nREJECT " + reply_token
+                    + "\n\nReplies are accepted only from the registered "
+                    "vehicle owner's email address. The token is single-use."
+                )
+                EmailService.send_email(
+                    recipient_email=notification.recipient_email,
+                    subject=notification.subject,
+                    message=reply_message,
                 )
 
             else:
