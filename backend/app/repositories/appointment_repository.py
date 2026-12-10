@@ -42,6 +42,15 @@ class AppointmentRepository:
         )
 
         return db.scalar(statement)
+    
+    @staticmethod
+    def get_all(db: Session) -> list[Appointment]:
+        statement = (
+            select(Appointment)
+            .order_by(Appointment.created_at.desc())
+        )
+
+        return list(db.scalars(statement).all())
 
     @staticmethod
     def get_by_vehicle(

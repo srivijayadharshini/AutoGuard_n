@@ -717,3 +717,24 @@ def test_unexpected_email_exception_does_not_mark_notification_sent(
     assert updated.status == "sending"
     assert updated.attempt_count == 1
     assert updated.sent_at is None
+
+
+def test_retry_failed_requeues_one_additional_attempt(db_session):
+    notification = create_notification(db_session)
+    notification.status = "failed"
+    notification.attempt_count = 3
+    notification.max_attempts = 3
+    notification.error_message = "Previous provider timeout"
+    db_session.commit()
+
+    retried = NotificationRepository.retry_failed(
+        db_session,
+        notification.id,
+    )
+
+    assert retried is not None
+    assert retried.status == "pending"
+    assert retried.attempt_count == 3
+    assert retried.max_attempts == 4
+    assert retried.next_retry_at is not None
+    assert "Manually requeued" in retried.error_message

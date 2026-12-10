@@ -308,3 +308,41 @@ class NotificationRepository:
         except Exception:
             db.rollback()
             raise
+
+
+    @staticmethod
+    def retry_failed(
+        db: Session,
+        notification_id: int,
+    ) -> Notification | None:
+        """
+        Requeue one failed notification for one additional attempt.
+        Existing attempt history is preserved.
+        """
+
+        try:
+            notification = NotificationRepository.get_by_id(
+                db,
+                notification_id,
+            )
+
+            if notification is None or notification.status != "failed":
+                return None
+
+            notification.max_attempts = (
+                notification.attempt_count + 1
+            )
+            notification.status = "pending"
+            notification.next_retry_at = datetime.now(timezone.utc)
+            notification.error_message = (
+                "Manually requeued for one additional delivery attempt."
+            )
+
+            db.commit()
+            db.refresh(notification)
+
+            return notification
+
+        except Exception:
+            db.rollback()
+            raise

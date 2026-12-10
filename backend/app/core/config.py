@@ -5,6 +5,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     APP_NAME: str = "AutoGuard"
+    # Database connection (empty means use the existing local SQLite database)
+    DATABASE_URL: str = ""
 
     # Email provider: smtp or brevo
     EMAIL_PROVIDER: str = "smtp"
@@ -13,6 +15,11 @@ class Settings(BaseSettings):
     BREVO_API_KEY: str = ""
     BREVO_API_URL: str = "https://api.brevo.com/v3/smtp/email"
     BREVO_TIMEOUT: int = 20
+
+    # Google Apps Script HTTPS email gateway
+    GOOGLE_APPS_SCRIPT_URL: str = ""
+    GOOGLE_APPS_SCRIPT_TOKEN: str = ""
+    GOOGLE_APPS_SCRIPT_TIMEOUT: int = 30
 
     # Existing SMTP configuration (retained as fallback)
     SMTP_HOST: str = ""

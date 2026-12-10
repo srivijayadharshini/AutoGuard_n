@@ -45,6 +45,16 @@ class EmailService:
                 html_message,
             )
 
+
+        elif provider == "google_apps_script":
+            EmailService._send_google_apps_script(
+            settings,
+            recipient_email,
+            subject,
+            message,
+            html_message,
+        )
+
         else:
             raise EmailDeliveryError(
                 f"Unsupported email provider: {provider}"
@@ -241,4 +251,89 @@ class EmailService:
         except (OSError, smtplib.SMTPException) as exc:
             raise EmailDeliveryError(
                 f"Email delivery failed: {type(exc).__name__}"
+            ) from exc
+
+    @staticmethod
+    def _send_google_apps_script(
+        settings,
+        recipient_email: str,
+        subject: str,
+        message: str,
+        html_message: str | None,
+    ) -> None:
+
+        gateway_url = settings.GOOGLE_APPS_SCRIPT_URL.strip()
+        gateway_token = settings.GOOGLE_APPS_SCRIPT_TOKEN.strip()
+
+        if not gateway_url.startswith(
+            "https://script.google.com/macros/s/"
+        ):
+            raise EmailDeliveryError(
+                "A valid Google Apps Script HTTPS URL is not configured."
+            )
+
+        if not gateway_token:
+            raise EmailDeliveryError(
+                "Google Apps Script gateway token is not configured."
+            )
+
+        payload = {
+            "token": gateway_token,
+            "to": recipient_email,
+            "subject": subject,
+            "body": message,
+            "html_body": html_message or message,
+        }
+
+        request = Request(
+            url=gateway_url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            method="POST",
+        )
+
+        try:
+            with urlopen(
+                request,
+                timeout=settings.GOOGLE_APPS_SCRIPT_TIMEOUT,
+            ) as response:
+
+                response_body = response.read(4096).decode(
+                    "utf-8",
+                    errors="replace",
+                )
+
+                if not 200 <= response.status < 300:
+                    raise EmailDeliveryError(
+                        f"Google Apps Script returned HTTP {response.status}."
+                    )
+
+            result = json.loads(response_body)
+
+            if not isinstance(result, dict) or result.get("success") is not True:
+                gateway_error = (
+                    result.get("error", "Unknown gateway error")
+                    if isinstance(result, dict)
+                    else "Invalid gateway response"
+                )
+                raise EmailDeliveryError(
+                    f"Google Apps Script rejected the email request: {gateway_error}"
+                )
+
+        except HTTPError as exc:
+            raise EmailDeliveryError(
+                f"Google Apps Script returned HTTP {exc.code}."
+            ) from exc
+
+        except (URLError, TimeoutError, OSError) as exc:
+            raise EmailDeliveryError(
+                f"Google Apps Script delivery failed: {type(exc).__name__}"
+            ) from exc
+
+        except (json.JSONDecodeError, UnicodeError) as exc:
+            raise EmailDeliveryError(
+                "Google Apps Script returned an invalid response."
             ) from exc

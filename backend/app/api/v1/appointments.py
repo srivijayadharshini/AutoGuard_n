@@ -26,6 +26,15 @@ router = APIRouter(
 )
 
 
+@router.get(
+    "/",
+    response_model=list[AppointmentResponse],
+)
+def list_appointments(
+    db: Session = Depends(get_database),
+):
+    return AppointmentRepository.get_all(db)
+
 @router.post(
     "/",
     response_model=AppointmentResponse,
